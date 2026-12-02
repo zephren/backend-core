@@ -354,9 +354,9 @@ describe("Rate Limiting Middleware & Endpoint Enforcement", () => {
     const localUrl = `http://localhost:${(localServer.address() as { port: number }).port}`;
 
     const workerScript = `
-      import { createApp } from "./packages/backend-core/src/app";
-      import { initDb, closeDb } from "./packages/backend-core/src/db";
-      import { userDataService } from "./packages/backend-core/src/services/userDataService";
+      import { createApp } from "./src/app";
+      import { initDb, closeDb } from "./src/db";
+      import { userDataService } from "./src/services/userDataService";
 
       userDataService.setUserDataUpdateFunction(async () => {});
       await initDb({ dbPath: process.env.TEST_DB_PATH });

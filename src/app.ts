@@ -5,8 +5,11 @@ import cors from "cors";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
 import { clerkMiddleware } from "@clerk/express";
-import { ELECTRON_BOOTSTRAP_HEADER, isElectron } from "@common/lib/electron";
-import { logger } from "@logger";
+import {
+  ELECTRON_BOOTSTRAP_HEADER,
+  isElectron,
+  logger,
+} from "@zephren/common/lib";
 import { config, getTrustProxy, isClerkEnabled } from "./config/env";
 import { errorHandler } from "./middleware/errorHandler";
 import { requestLogger } from "./middleware/requestLogger";

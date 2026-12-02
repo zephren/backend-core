@@ -1,5 +1,5 @@
 import type { Request, Response, NextFunction } from "express";
-import { logger } from "@logger";
+import { logger } from "@zephren/common/lib";
 
 /**
  * Express middleware that logs a trace entry (`<METHOD> <path> <statusCode>`)

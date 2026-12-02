@@ -1085,7 +1085,7 @@ describe("MCP OAuth 2.1 Server & Client Management", () => {
           OAuthToken,
           User,
           UserData,
-        } from "./packages/backend-core/src/db";
+        } from "./src/db";
 
         const dbPath = process.env.TEST_DB_PATH;
         const ds = new DataSource({

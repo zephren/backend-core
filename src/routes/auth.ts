@@ -5,7 +5,7 @@ import {
   ELECTRON_BOOTSTRAP_HEADER,
   ELECTRON_BOOTSTRAP_SECRET_ENV_VAR,
   isElectron,
-} from "@common/lib/electron";
+} from "@zephren/common/lib";
 import { config, getCookieOptions, isClerkEnabled } from "../config/env";
 import { getRepository } from "../db";
 import { User } from "../db/schema";

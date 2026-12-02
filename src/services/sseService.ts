@@ -5,7 +5,7 @@ import {
   type Session,
   type Channel,
 } from "better-sse";
-import { logger } from "@logger";
+import { logger } from "@zephren/common/lib";
 import { hashSecureId, timingSafeEqualHex } from "../lib/crypto";
 
 /**

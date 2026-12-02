@@ -11,8 +11,8 @@ import type {
   McpDocsResource,
   McpDocsTool,
   McpJsonSchema,
-} from "@shared";
-import { logger } from "@logger";
+} from "../types";
+import { logger } from "@zephren/common/lib";
 import mcpIconSvg from "../assets/favicon.svg" with { type: "text" };
 import type { User } from "../db/schema";
 import {

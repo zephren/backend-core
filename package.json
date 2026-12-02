@@ -28,12 +28,13 @@
     "build:js": "bun build src/index.ts --outdir dist --target bun --format esm --packages external --sourcemap=linked",
     "build:types": "tsc -p tsconfig.build.json",
     "build": "bun run clean && bun run build:js && bun run build:types",
-    "test": "bun test tests",
+    "test": "ENVIRONMENT=test COOKIE_SECRET=test-cookie-secret RELATIVE_DB_PATH=:memory: bun test tests",
     "prepublishOnly": "bun run typecheck && bun run test && bun run build"
   },
   "dependencies": {
     "@clerk/express": "^2.1.98",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "@zephren/common": "^0.1.0",
     "better-sse": "^0.16.1",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",

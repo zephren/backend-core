@@ -1,5 +1,5 @@
 import type { Request, Response, NextFunction } from "express";
-import { logger } from "@logger";
+import { logger } from "@zephren/common/lib";
 import { isLocalDevOrTestEnv } from "../config/env";
 
 export interface AppError extends Error {

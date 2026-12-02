@@ -10,12 +10,14 @@ import { config, getBindHost } from "../src/config/env";
 import {
   ELECTRON_BOOTSTRAP_HEADER,
   ELECTRON_BOOTSTRAP_SECRET_ENV_VAR,
-} from "@common/lib/electron";
+  logger,
+  formatLogTimestamp,
+  formatLogPrefix,
+} from "@zephren/common/lib";
 import { hashSecureId } from "../src/lib/crypto";
 import { sseService } from "../src/services/sseService";
 import { setUserData, userDataService } from "../src/services/userDataService";
 import { createEventSource } from "eventsource-client";
-import { logger, formatLogTimestamp, formatLogPrefix } from "@logger";
 import { Database } from "bun:sqlite";
 
 describe("Backend API & Authentication", () => {

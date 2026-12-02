@@ -12,3 +12,4 @@ export * from "./middleware/requestLogger";
 export * from "./middleware/validate";
 export * from "./routes";
 export * from "./services";
+export * from "./types";

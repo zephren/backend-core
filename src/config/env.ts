@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { CookieOptions } from "express";
-import { isElectron } from "@common/lib/electron";
+import { isElectron } from "@zephren/common/lib";
 
 if (!process.env.COOKIE_SECRET) {
   throw new Error("COOKIE_SECRET is not defined");
