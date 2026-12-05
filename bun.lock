@@ -7,7 +7,7 @@
       "dependencies": {
         "@clerk/express": "^2.1.101",
         "@modelcontextprotocol/sdk": "^1.32.2",
-        "@zephren/common": "^0.1.6",
+        "@zephren/common": "^0.1.7",
         "better-sse": "^0.16.1",
         "cookie-parser": "^1.4.7",
         "cors": "^2.8.6",
@@ -218,7 +218,7 @@
 
     "@ungap/structured-clone": ["@ungap/structured-clone@1.4.0", "", {}, "sha512-1mEZtMKPM09vDmQt5y7YvmN2+DFTP7Tg0EWXdic8/C6VRnpb33e4ghisCIE3WZjsE2N8mf+QV1Zqh7ZFYLWInQ=="],
 
-    "@zephren/common": ["@zephren/common@0.1.6", "https://npm.pkg.github.com/download/@zephren/common/0.1.6/40ccc399b80321a8595c43b7123a30e0b2b5377d", { "dependencies": { "@tiptap/core": "^3.34.0", "@tiptap/extension-hard-break": "^3.34.0", "@tiptap/extension-list": "^3.34.0", "@tiptap/extension-mention": "^3.34.0", "@tiptap/extension-paragraph": "^3.34.0", "@tiptap/pm": "^3.34.0", "@tiptap/react": "^3.34.0", "@tiptap/starter-kit": "^3.34.0", "@tiptap/suggestion": "^3.34.0", "eventsource-client": "^1.2.0", "lucide-react": "^1.75.0", "markdown-it-task-lists": "^2.1.1", "react-markdown": "^10.1.0", "remark-directive": "^4.0.0", "remark-gfm": "^4.0.1", "tiptap-markdown": "^0.9.0", "unist-util-visit": "^5.2.0" }, "peerDependencies": { "react": "^18.0.0 || ^19.0.0", "react-dom": "^18.0.0 || ^19.0.0", "react-router": "^7.0.0" }, "bin": { "bump-version": "dist/bin/bump-version.js" } }, "sha512-/t98NwJDGJVNzZl9KOJZvYO+7krL47RrWrrLg/YG4DMWxeBdGY3c///zlMc/CzO9eSZGwEpeVYB7AVQ8Gdv/Iw=="],
+    "@zephren/common": ["@zephren/common@0.1.7", "https://npm.pkg.github.com/download/@zephren/common/0.1.7/66348a2943af9ee651d061006f2a703759d894c4", { "dependencies": { "@tiptap/core": "^3.34.0", "@tiptap/extension-hard-break": "^3.34.0", "@tiptap/extension-list": "^3.34.0", "@tiptap/extension-mention": "^3.34.0", "@tiptap/extension-paragraph": "^3.34.0", "@tiptap/pm": "^3.34.0", "@tiptap/react": "^3.34.0", "@tiptap/starter-kit": "^3.34.0", "@tiptap/suggestion": "^3.34.0", "eventsource-client": "^1.2.0", "lucide-react": "^1.75.0", "markdown-it-task-lists": "^2.1.1", "react-markdown": "^10.1.0", "remark-directive": "^4.0.0", "remark-gfm": "^4.0.1", "tiptap-markdown": "^0.9.0", "unist-util-visit": "^5.2.0" }, "peerDependencies": { "react": "^18.0.0 || ^19.0.0", "react-dom": "^18.0.0 || ^19.0.0", "react-router": "^7.0.0" }, "bin": { "bump-version": "dist/bin/bump-version.js" } }, "sha512-Pgj20+Lk1Ko3/a22DwaOve9eIN9Mua6QlAWx7VZKz1gguR5f6Ra3KyXAdmQDx5um2KyGKfJSaN69ih+xDKPNvw=="],
 
     "accepts": ["accepts@2.0.0", "", { "dependencies": { "mime-types": "^3.0.0", "negotiator": "^1.0.0" } }, "sha512-5cvg6CtKwfgdmVqY1WIiXKc3Q1bkRqGLi+2W/6ao+6Y7gu/RCwRuAhGEzh5B4KlszSuTLgZYuqFqo5bImjNKng=="],
 
