@@ -1,6 +1,6 @@
 {
   "name": "@zephren/backend-core",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Generic reusable backend core providing Express app setup, TypeORM SQLite storage, OAuth 2.1, MCP, and SSE utilities.",
   "type": "module",
   "main": "./dist/index.js",
@@ -29,12 +29,13 @@
     "build:types": "tsc -p tsconfig.build.json",
     "build": "bun run clean && bun run build:js && bun run build:types",
     "test": "ENVIRONMENT=test COOKIE_SECRET=test-cookie-secret RELATIVE_DB_PATH=:memory: bun test tests",
-    "prepublishOnly": "bun run typecheck && bun run test && bun run build"
+    "prepublishOnly": "bun run typecheck && bun run test && bun run build",
+    "package:publish": "npm version patch --no-git-tag-version && git add . && git commit -m 'Publish' && git push"
   },
   "dependencies": {
-    "@clerk/express": "^2.1.98",
+    "@clerk/express": "^2.1.101",
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "@zephren/common": "^0.1.0",
+    "@zephren/common": "^0.1.1",
     "better-sse": "^0.16.1",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
@@ -45,7 +46,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/bun": "^1.2.0",
+    "@types/bun": "^1.4.5",
     "@types/cookie-parser": "^1.4.10",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
