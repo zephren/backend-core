@@ -1,5 +1,3 @@
-import type { IEntityTemplate } from "./entity";
-
 /**
  * JSON Schema node representation returned by MCP tools/list introspection.
  */
@@ -123,9 +121,9 @@ export interface McpDocsPrompt {
 }
 
 /**
- * Complete dynamic MCP discovery payload served by GET /api/docs/mcp.
+ * Core dynamic MCP discovery payload served by GET /api/docs/mcp.
  */
-export interface McpDocsManifest {
+export interface McpDocsBaseManifest {
   generatedAt: string;
   server: McpDocsServerInfo;
   transport: McpDocsTransportInfo;
@@ -134,6 +132,10 @@ export interface McpDocsManifest {
   tools: McpDocsTool[];
   resources: McpDocsResource[];
   prompts: McpDocsPrompt[];
-  templates: IEntityTemplate[];
-  defaultTemplatePaths: Record<string, string>;
 }
+
+/**
+ * Complete dynamic MCP discovery payload served by GET /api/docs/mcp,
+ * including any additional application-specific schema fields supplied by McpDocsExtrasProvider.
+ */
+export type McpDocsManifest = McpDocsBaseManifest & Record<string, unknown>;

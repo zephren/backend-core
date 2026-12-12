@@ -783,15 +783,15 @@ describe("Backend API & Authentication", () => {
 
       it("should fail closed in production mode: allow only CORS_ORIGIN and block localhost/127.0.0.1/*.localhost", async () => {
         config.environment = "production";
-        config.corsOrigin = "https://monudo.app/, https://docs.monudo.app";
+        config.corsOrigin = "https://example.app/, https://docs.example.app";
         delete process.env.IS_ELECTRON;
 
         // Configured origin is permitted
         const allowedRes = await fetch(`${baseUrl}/api/auth/me`, {
-          headers: { Origin: "https://monudo.app" },
+          headers: { Origin: "https://example.app" },
         });
         expect(allowedRes.headers.get("access-control-allow-origin")).toBe(
-          "https://monudo.app",
+          "https://example.app",
         );
         expect(allowedRes.headers.get("access-control-allow-credentials")).toBe(
           "true",
@@ -825,7 +825,7 @@ describe("Backend API & Authentication", () => {
       });
 
       it("should fail closed when ENVIRONMENT is unset or unrecognized", async () => {
-        config.corsOrigin = "https://monudo.app";
+        config.corsOrigin = "https://example.app";
         delete process.env.IS_ELECTRON;
 
         for (const envValue of [undefined, "", "staging"]) {
@@ -844,10 +844,10 @@ describe("Backend API & Authentication", () => {
           expect(evilRes.headers.get("access-control-allow-origin")).toBeNull();
 
           const configuredRes = await fetch(`${baseUrl}/api/auth/me`, {
-            headers: { Origin: "https://monudo.app" },
+            headers: { Origin: "https://example.app" },
           });
           expect(configuredRes.headers.get("access-control-allow-origin")).toBe(
-            "https://monudo.app",
+            "https://example.app",
           );
         }
       });

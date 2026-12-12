@@ -266,12 +266,15 @@ export function verifyAuthorizeCsrfToken(
 /**
  * Builds RFC 9728 OAuth Protected Resource Metadata for the MCP endpoint.
  */
-export function buildProtectedResourceMetadata(baseUrl: string) {
+export function buildProtectedResourceMetadata(
+  baseUrl: string,
+  resourceName = "MCP Server",
+) {
   return {
     resource: getMcpResourceUrl(baseUrl),
     authorization_servers: [baseUrl],
     scopes_supported: [...OAUTH_SUPPORTED_SCOPES],
-    resource_name: "Monudo MCP",
+    resource_name: resourceName,
     bearer_methods_supported: ["header"],
   };
 }

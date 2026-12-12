@@ -1,4 +1,5 @@
 import type { OAuthClient } from "../../db/schema";
+import { mcpService } from "../../services/mcpService";
 import { OAUTH_DEFAULT_SCOPE } from "../../services/oauthMetadataService";
 
 export interface ParsedAuthorizeRequest {
@@ -35,6 +36,25 @@ export function renderAuthorizeHtml(options: {
   errorMessage?: string;
 }): string {
   const { client, params, csrfToken, signedInUsername, errorMessage } = options;
+  const mcpConfig = mcpService.getConfig();
+  const appName = mcpConfig.appName?.trim();
+  const resourceName = mcpService.getResourceName();
+  const consentDescription =
+    mcpConfig.consentDescription?.trim() ||
+    (appName
+      ? `This application is requesting access to your ${appName} account via MCP.`
+      : "This application is requesting access to your account via MCP.");
+  const secretIdLabel = appName ? `${appName} Secret ID` : "Secret ID";
+  const secretIdPlaceholder = appName
+    ? `Paste your 128-character Secret ID from ${appName} Account`
+    : "Paste your 128-character Secret ID from Account settings";
+  const secretIdOverridePlaceholder = appName
+    ? `Paste another ${appName} Secret ID`
+    : "Paste another Secret ID";
+  const secretIdHint = appName
+    ? `Open ${escapeHtml(appName)} &rarr; Account to copy your Secret ID.`
+    : "Open Account settings to copy your Secret ID.";
+
   const scopeText =
     params.scopes.length > 0 ? params.scopes.join(" ") : OAUTH_DEFAULT_SCOPE;
 
@@ -66,13 +86,13 @@ export function renderAuthorizeHtml(options: {
           <summary>Sign in with a different Secret ID</summary>
           <div class="field">
             <label for="secret_id">Secret ID (optional override)</label>
-            <input id="secret_id" name="secret_id" type="password" autocomplete="off" placeholder="Paste another Monudo Secret ID" />
+            <input id="secret_id" name="secret_id" type="password" autocomplete="off" placeholder="${escapeHtml(secretIdOverridePlaceholder)}" />
           </div>
         </details>`
     : `<div class="field">
-          <label for="secret_id">Monudo Secret ID</label>
-          <input id="secret_id" name="secret_id" type="password" required autocomplete="off" placeholder="Paste your 128-character Secret ID from Monudo Account" />
-          <p class="hint">Open Monudo &rarr; Account to copy your Secret ID.</p>
+          <label for="secret_id">${escapeHtml(secretIdLabel)}</label>
+          <input id="secret_id" name="secret_id" type="password" required autocomplete="off" placeholder="${escapeHtml(secretIdPlaceholder)}" />
+          <p class="hint">${secretIdHint}</p>
         </div>`;
 
   const errorBanner = errorMessage
@@ -84,7 +104,7 @@ export function renderAuthorizeHtml(options: {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Authorize ${escapeHtml(client.name)} &mdash; Monudo MCP</title>
+  <title>Authorize ${escapeHtml(client.name)} &mdash; ${escapeHtml(resourceName)}</title>
   <style>
     :root {
       color-scheme: dark;
@@ -250,10 +270,10 @@ export function renderAuthorizeHtml(options: {
 </head>
 <body>
   <main class="card">
-    <div class="badge">Monudo MCP OAuth</div>
+    <div class="badge">${escapeHtml(resourceName)} OAuth</div>
     <h1>Authorize ${escapeHtml(client.name)}</h1>
     <p class="subtitle">
-      This application is requesting access to your Monudo workspaces, projects, tasks, notes, folders, and timelines via MCP.
+      ${escapeHtml(consentDescription)}
     </p>
     ${errorBanner}
     <div class="info-box">

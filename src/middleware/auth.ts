@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
 import { getAuth } from "@clerk/express";
+import { logger } from "@zephren/common/lib";
 import type { User } from "../db/schema";
 import { config, isClerkEnabled } from "../config/env";
 import { resolveRequestBaseUrl } from "../lib/origin";
@@ -160,6 +161,15 @@ export async function bearerAuthMiddleware(
 
     if (!token) {
       await mcpAuthFailureLimiter.record(req);
+      logger.warn(
+        "[MCP Auth] Rejected /mcp request: missing Bearer token",
+        JSON.stringify({
+          hasAuthorizationHeader: Boolean(authHeader),
+          reqProtocol: req.protocol,
+          xForwardedProto: req.get("x-forwarded-proto") ?? null,
+          host: req.get("host") ?? null,
+        }),
+      );
       return sendBearerUnauthorized(
         req,
         res,
@@ -177,6 +187,19 @@ export async function bearerAuthMiddleware(
 
     if (!user) {
       await mcpAuthFailureLimiter.record(req);
+      logger.warn(
+        "[MCP Auth] Rejected /mcp request: invalid or expired Bearer token",
+        JSON.stringify({
+          tokenType: token.startsWith("mcp_at_")
+            ? "oauth_access_token"
+            : "secret_id_or_other",
+          expectedResource,
+          reqProtocol: req.protocol,
+          xForwardedProto: req.get("x-forwarded-proto") ?? null,
+          host: req.get("host") ?? null,
+          publicUrlConfigured: Boolean(config.publicUrl),
+        }),
+      );
       return sendBearerUnauthorized(req, res, "Invalid or expired Bearer token");
     }
 

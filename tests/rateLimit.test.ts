@@ -343,7 +343,7 @@ describe("Rate Limiting Middleware & Endpoint Enforcement", () => {
   });
 
   it("shares rate-limit counters across separate backend processes via SQLite", async () => {
-    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "monudo-rl-multi-"));
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "backend-core-rl-multi-"));
     const dbPath = path.join(tempDir, "shared-rate-limit.db");
 
     await closeDb();

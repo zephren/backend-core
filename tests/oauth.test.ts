@@ -1046,7 +1046,7 @@ describe("MCP OAuth 2.1 Server & Client Management", () => {
   });
 
   it("serializes cross-process SQLite transactions with BEGIN IMMEDIATE and busy_timeout", async () => {
-    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "monudo-oauth-tx-"));
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "backend-core-oauth-tx-"));
     const dbPath = path.join(tempDir, "concurrent.sqlite");
 
     const ds1 = new DataSource({
@@ -1934,5 +1934,114 @@ describe("MCP OAuth 2.1 Server & Client Management", () => {
     expect(badHostRes.status).toBe(200);
     const metadata = (await badHostRes.json()) as { issuer: string };
     expect(metadata.issuer).not.toContain("evil.example");
+  });
+
+  it("uses generic MCP/OAuth defaults and applies custom mcpService.configure() branding", async () => {
+    const account = await createAccount();
+
+    // Default generic metadata when unconfigured
+    const defaultMetaRes = await fetch(
+      `${baseUrl}/.well-known/oauth-protected-resource/mcp`,
+    );
+    expect(defaultMetaRes.status).toBe(200);
+    const defaultMeta = (await defaultMetaRes.json()) as {
+      resource_name: string;
+    };
+    expect(defaultMeta.resource_name).toBe("MCP Server");
+
+    const defaultInitRes = await fetch(`${baseUrl}/mcp`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        Authorization: `Bearer ${account.secureId}`,
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-03-26",
+          capabilities: {},
+          clientInfo: { name: "test-client", version: "1.0.0" },
+        },
+      }),
+    });
+    expect(defaultInitRes.status).toBe(200);
+    const defaultInit = (await defaultInitRes.json()) as {
+      result: { serverInfo: { name: string; version: string; icons?: unknown } };
+    };
+    expect(defaultInit.result.serverInfo.name).toBe("mcp-server");
+    expect(defaultInit.result.serverInfo.icons).toBeUndefined();
+
+    // Custom app branding via mcpService.configure()
+    try {
+      mcpService.configure({
+        appName: "Acme",
+        serverName: "acme-mcp",
+        serverVersion: "2.3.4",
+        iconSvg: '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+        resourceName: "Acme MCP",
+        consentDescription: "Grant Acme MCP access to your widgets.",
+      });
+      mcpService.setDocsExtrasProvider(() => ({
+        customSchemas: [{ id: "widget" }],
+      }));
+
+      const customMetaRes = await fetch(
+        `${baseUrl}/.well-known/oauth-protected-resource/mcp`,
+      );
+      const customMeta = (await customMetaRes.json()) as {
+        resource_name: string;
+      };
+      expect(customMeta.resource_name).toBe("Acme MCP");
+
+      const customInitRes = await fetch(`${baseUrl}/mcp`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+          Authorization: `Bearer ${account.secureId}`,
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 2,
+          method: "initialize",
+          params: {
+            protocolVersion: "2025-03-26",
+            capabilities: {},
+            clientInfo: { name: "test-client", version: "1.0.0" },
+          },
+        }),
+      });
+      const customInit = (await customInitRes.json()) as {
+        result: {
+          serverInfo: {
+            name: string;
+            version: string;
+            icons?: Array<{ src: string; mimeType: string; sizes: string[] }>;
+          };
+        };
+      };
+      expect(customInit.result.serverInfo.name).toBe("acme-mcp");
+      expect(customInit.result.serverInfo.version).toBe("2.3.4");
+      expect(customInit.result.serverInfo.icons?.[0]?.src).toMatch(
+        /^data:image\/svg\+xml;base64,/,
+      );
+
+      const docsRes = await fetch(`${baseUrl}/api/docs/mcp`);
+      expect(docsRes.status).toBe(200);
+      const docs = (await docsRes.json()) as {
+        server: { name: string; version: string };
+        oauth: { protectedResource: { resource_name: string } };
+        customSchemas: Array<{ id: string }>;
+      };
+      expect(docs.server.name).toBe("acme-mcp");
+      expect(docs.oauth.protectedResource.resource_name).toBe("Acme MCP");
+      expect(docs.customSchemas).toEqual([{ id: "widget" }]);
+    } finally {
+      mcpService.configure(undefined);
+      mcpService.setDocsExtrasProvider(undefined);
+    }
   });
 });

@@ -32,6 +32,7 @@ const CSRF_NONCE_REGEX = /^[a-f0-9]{64}$/;
 export function extractClientCredentials(req: Request): {
   clientId?: string;
   clientSecret?: string;
+  authMethod: "basic" | "post" | "none";
 } {
   const authHeader = req.headers.authorization;
   if (authHeader && /^Basic\s+/i.test(authHeader)) {
@@ -45,6 +46,7 @@ export function extractClientCredentials(req: Request): {
         return {
           clientId: decodeURIComponent(rawId),
           clientSecret: decodeURIComponent(rawSecret),
+          authMethod: "basic",
         };
       }
     } catch {
@@ -53,10 +55,14 @@ export function extractClientCredentials(req: Request): {
   }
 
   const body = (req.body ?? {}) as Record<string, unknown>;
+  const clientId =
+    typeof body.client_id === "string" ? body.client_id : undefined;
+  const clientSecret =
+    typeof body.client_secret === "string" ? body.client_secret : undefined;
   return {
-    clientId: typeof body.client_id === "string" ? body.client_id : undefined,
-    clientSecret:
-      typeof body.client_secret === "string" ? body.client_secret : undefined,
+    clientId,
+    clientSecret,
+    authMethod: clientId || clientSecret ? "post" : "none",
   };
 }
 

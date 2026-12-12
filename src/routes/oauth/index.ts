@@ -8,9 +8,11 @@ import {
   ServerError,
   UnsupportedGrantTypeError,
 } from "@modelcontextprotocol/sdk/server/auth/errors.js";
+import { logger } from "@zephren/common/lib";
 import { config, getCookieOptions } from "../../config/env";
-import { resolveRequestBaseUrl } from "../../lib/origin";
+import { getSelfRequestOrigin, resolveRequestBaseUrl } from "../../lib/origin";
 import { createRateLimiter } from "../../middleware/rateLimit";
+import { mcpService } from "../../services/mcpService";
 import {
   OAUTH_CSRF_COOKIE_NAME,
   buildAuthorizationServerMetadata,
@@ -30,10 +32,24 @@ import {
   authenticateOAuthClient,
   buildAuthorizeErrorRedirect,
   ensureAuthorizeCsrfNonce,
+  extractClientCredentials,
   isSameOriginAuthorizePost,
   validateAuthorizeRequest,
 } from "./authorizeHelpers";
 import { renderAuthorizeHtml } from "./renderAuthorizeHtml";
+
+/**
+ * Collects safe request/origin metadata for OAuth diagnostic logs (never includes secrets or tokens).
+ */
+function buildOAuthRequestMeta(req: Request, expectedResource?: string) {
+  return {
+    ...(expectedResource ? { expectedResource } : {}),
+    reqProtocol: req.protocol,
+    xForwardedProto: req.get("x-forwarded-proto") ?? null,
+    host: req.get("host") ?? null,
+    publicUrlConfigured: Boolean(config.publicUrl),
+  };
+}
 
 const OAUTH_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 
@@ -106,7 +122,9 @@ export function createOAuthRouter(): Router {
   // RFC 9728 Protected Resource Metadata (path-scoped & root fallback)
   const handleProtectedResourceMetadata = (req: Request, res: Response) => {
     const baseUrl = resolveRequestBaseUrl(req);
-    res.status(200).json(buildProtectedResourceMetadata(baseUrl));
+    res
+      .status(200)
+      .json(buildProtectedResourceMetadata(baseUrl, mcpService.getResourceName()));
   };
   router.get(
     "/.well-known/oauth-protected-resource/mcp",
@@ -126,14 +144,32 @@ export function createOAuthRouter(): Router {
   // GET /authorize renders the consent & Secret ID login HTML form
   router.get("/authorize", async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
+    const query = req.query as Record<string, unknown>;
     const expectedResource = getMcpResourceUrl(resolveRequestBaseUrl(req));
-    const validated = await validateAuthorizeRequest(
-      req.query as Record<string, unknown>,
-      expectedResource,
-    );
+    const validated = await validateAuthorizeRequest(query, expectedResource);
 
     if (!validated.ok) {
       if ("redirectError" in validated) {
+        logger.warn(
+          "[MCP OAuth] GET /authorize rejected (302)",
+          JSON.stringify({
+            error: validated.redirectError.error.errorCode,
+            errorDescription: validated.redirectError.error.message,
+            clientId: typeof query.client_id === "string" ? query.client_id : null,
+            redirectUri: validated.redirectError.redirectUri,
+            responseType:
+              typeof query.response_type === "string" ? query.response_type : null,
+            requestedScope: typeof query.scope === "string" ? query.scope : null,
+            requestedResource:
+              typeof query.resource === "string" ? query.resource : null,
+            hasCodeChallenge: Boolean(query.code_challenge),
+            codeChallengeMethod:
+              typeof query.code_challenge_method === "string"
+                ? query.code_challenge_method
+                : null,
+            ...buildOAuthRequestMeta(req, expectedResource),
+          }),
+        );
         const target = buildAuthorizeErrorRedirect(
           validated.redirectError.redirectUri,
           validated.redirectError.error,
@@ -142,6 +178,17 @@ export function createOAuthRouter(): Router {
         res.redirect(302, target);
         return;
       }
+      logger.warn(
+        "[MCP OAuth] GET /authorize rejected (400)",
+        JSON.stringify({
+          error: validated.directError.errorCode,
+          errorDescription: validated.directError.message,
+          clientId: typeof query.client_id === "string" ? query.client_id : null,
+          requestedRedirectUri:
+            typeof query.redirect_uri === "string" ? query.redirect_uri : null,
+          ...buildOAuthRequestMeta(req, expectedResource),
+        }),
+      );
       res.status(400).json(validated.directError.toResponseObject());
       return;
     }
@@ -158,6 +205,16 @@ export function createOAuthRouter(): Router {
       validated.params.redirectUri,
       csrfNonce,
       Date.now(),
+    );
+
+    logger.info(
+      "[MCP OAuth] GET /authorize consent page rendered",
+      JSON.stringify({
+        clientId: validated.client.clientId,
+        scopes: validated.params.scopes,
+        resource: validated.params.resource ?? null,
+        hasSignedInCookie: Boolean(signedInUser),
+      }),
     );
 
     res
@@ -181,6 +238,16 @@ export function createOAuthRouter(): Router {
       res.setHeader("Cache-Control", "no-store");
 
       if (!isSameOriginAuthorizePost(req)) {
+        logger.warn(
+          "[MCP OAuth] POST /authorize blocked cross-origin submission (403)",
+          JSON.stringify({
+            origin: req.headers.origin ?? null,
+            referer: req.headers.referer ?? null,
+            secFetchSite: req.headers["sec-fetch-site"] ?? null,
+            selfOrigin: getSelfRequestOrigin(req),
+            ...buildOAuthRequestMeta(req),
+          }),
+        );
         res
           .status(403)
           .json(
@@ -197,6 +264,19 @@ export function createOAuthRouter(): Router {
 
       if (!validated.ok) {
         if ("redirectError" in validated) {
+          logger.warn(
+            "[MCP OAuth] POST /authorize rejected (302)",
+            JSON.stringify({
+              error: validated.redirectError.error.errorCode,
+              errorDescription: validated.redirectError.error.message,
+              clientId: typeof body.client_id === "string" ? body.client_id : null,
+              redirectUri: validated.redirectError.redirectUri,
+              requestedScope: typeof body.scope === "string" ? body.scope : null,
+              requestedResource:
+                typeof body.resource === "string" ? body.resource : null,
+              ...buildOAuthRequestMeta(req, expectedResource),
+            }),
+          );
           const target = buildAuthorizeErrorRedirect(
             validated.redirectError.redirectUri,
             validated.redirectError.error,
@@ -205,6 +285,17 @@ export function createOAuthRouter(): Router {
           res.redirect(302, target);
           return;
         }
+        logger.warn(
+          "[MCP OAuth] POST /authorize rejected (400)",
+          JSON.stringify({
+            error: validated.directError.errorCode,
+            errorDescription: validated.directError.message,
+            clientId: typeof body.client_id === "string" ? body.client_id : null,
+            requestedRedirectUri:
+              typeof body.redirect_uri === "string" ? body.redirect_uri : null,
+            ...buildOAuthRequestMeta(req, expectedResource),
+          }),
+        );
         res.status(400).json(validated.directError.toResponseObject());
         return;
       }
@@ -225,6 +316,15 @@ export function createOAuthRouter(): Router {
           csrfNonce,
         )
       ) {
+        logger.warn(
+          "[MCP OAuth] POST /authorize CSRF validation failed (400)",
+          JSON.stringify({
+            clientId: client.clientId,
+            hasCsrfCookie: Boolean(csrfNonce),
+            hasCsrfToken: Boolean(csrfToken),
+            ...buildOAuthRequestMeta(req),
+          }),
+        );
         const signedInFromCookie =
           typeof cookieToken === "string" && cookieToken.length > 0
             ? await findUserBySecureId(cookieToken)
@@ -252,6 +352,10 @@ export function createOAuthRouter(): Router {
       }
 
       if (body.action === "deny") {
+        logger.info(
+          "[MCP OAuth] POST /authorize user denied",
+          JSON.stringify({ clientId: client.clientId }),
+        );
         const target = buildAuthorizeErrorRedirect(
           params.redirectUri,
           new AccessDeniedError("User denied authorization request"),
@@ -268,6 +372,10 @@ export function createOAuthRouter(): Router {
       if (submittedSecretId) {
         authorizedUser = await findUserBySecureId(submittedSecretId);
         if (!authorizedUser) {
+          logger.warn(
+            "[MCP OAuth] POST /authorize invalid Secret ID (401)",
+            JSON.stringify({ clientId: client.clientId }),
+          );
           const signedInFromCookie =
             typeof cookieToken === "string" && cookieToken.length > 0
               ? await findUserBySecureId(cookieToken)
@@ -300,6 +408,13 @@ export function createOAuthRouter(): Router {
       }
 
       if (!authorizedUser) {
+        logger.warn(
+          "[MCP OAuth] POST /authorize missing authenticated user (401)",
+          JSON.stringify({
+            clientId: client.clientId,
+            hasCookieToken: Boolean(cookieToken),
+          }),
+        );
         const freshCsrf = createAuthorizeCsrfToken(
           client.clientId,
           params.redirectUri,
@@ -329,6 +444,16 @@ export function createOAuthRouter(): Router {
         resource: params.resource ?? null,
       });
 
+      logger.info(
+        "[MCP OAuth] POST /authorize issued authorization code",
+        JSON.stringify({
+          clientId: client.clientId,
+          userId: authorizedUser.id,
+          scopes: params.scopes,
+          resource: params.resource ?? null,
+        }),
+      );
+
       const redirectTarget = new URL(params.redirectUri);
       redirectTarget.searchParams.set("code", code);
       if (params.state) {
@@ -342,12 +467,14 @@ export function createOAuthRouter(): Router {
   // POST /token exchanges authorization codes and refresh tokens for Bearer access tokens
   router.post("/token", oauthTokenRateLimiter, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const expectedResource = getMcpResourceUrl(resolveRequestBaseUrl(req));
+    const grantType =
+      typeof body.grant_type === "string" ? body.grant_type : "";
+    const credentialsMeta = extractClientCredentials(req);
+
     try {
       const client = await authenticateOAuthClient(req);
-      const body = (req.body ?? {}) as Record<string, unknown>;
-      const expectedResource = getMcpResourceUrl(resolveRequestBaseUrl(req));
-      const grantType =
-        typeof body.grant_type === "string" ? body.grant_type : "";
 
       if (body.resource !== undefined && typeof body.resource !== "string") {
         throw new InvalidTargetError("Invalid resource indicator");
@@ -375,6 +502,14 @@ export function createOAuthRouter(): Router {
           resource,
           expectedResource,
         });
+        logger.info(
+          "[MCP OAuth] POST /token issued tokens",
+          JSON.stringify({
+            grantType,
+            clientId: client.clientId,
+            scope: tokens.scope,
+          }),
+        );
         res.status(200).json(tokens);
         return;
       }
@@ -397,6 +532,14 @@ export function createOAuthRouter(): Router {
           resource,
           expectedResource,
         });
+        logger.info(
+          "[MCP OAuth] POST /token rotated tokens",
+          JSON.stringify({
+            grantType,
+            clientId: client.clientId,
+            scope: tokens.scope,
+          }),
+        );
         res.status(200).json(tokens);
         return;
       }
@@ -407,9 +550,36 @@ export function createOAuthRouter(): Router {
     } catch (error) {
       if (error instanceof OAuthError) {
         const status = error instanceof ServerError ? 500 : 400;
+        logger.warn(
+          `[MCP OAuth] POST /token rejected (${status})`,
+          JSON.stringify({
+            error: error.errorCode,
+            errorDescription: error.message,
+            grantType: grantType || null,
+            clientId: credentialsMeta.clientId ?? null,
+            authMethod: credentialsMeta.authMethod,
+            hasCode: Boolean(body.code),
+            hasCodeVerifier: Boolean(body.code_verifier),
+            hasRedirectUri: Boolean(body.redirect_uri),
+            hasRefreshToken: Boolean(body.refresh_token),
+            requestedScope: typeof body.scope === "string" ? body.scope : null,
+            requestedResource:
+              typeof body.resource === "string" ? body.resource : null,
+            ...buildOAuthRequestMeta(req, expectedResource),
+          }),
+        );
         res.status(status).json(error.toResponseObject());
         return;
       }
+      logger.error(
+        "[MCP OAuth] POST /token unexpected error (500)",
+        JSON.stringify({
+          grantType: grantType || null,
+          clientId: credentialsMeta.clientId ?? null,
+          authMethod: credentialsMeta.authMethod,
+        }),
+        error,
+      );
       res
         .status(500)
         .json(new ServerError("Internal Server Error").toResponseObject());
@@ -419,6 +589,7 @@ export function createOAuthRouter(): Router {
   // POST /revoke invalidates an access or refresh token for the authenticated client
   router.post("/revoke", oauthRevokeRateLimiter, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
+    const credentialsMeta = extractClientCredentials(req);
     try {
       const client = await authenticateOAuthClient(req);
       const body = (req.body ?? {}) as Record<string, unknown>;
@@ -428,13 +599,34 @@ export function createOAuthRouter(): Router {
       }
 
       await revokeOAuthToken({ clientId: client.clientId, token });
+      logger.info(
+        "[MCP OAuth] POST /revoke succeeded",
+        JSON.stringify({ clientId: client.clientId }),
+      );
       res.status(200).json({});
     } catch (error) {
       if (error instanceof OAuthError) {
         const status = error instanceof ServerError ? 500 : 400;
+        logger.warn(
+          `[MCP OAuth] POST /revoke rejected (${status})`,
+          JSON.stringify({
+            error: error.errorCode,
+            errorDescription: error.message,
+            clientId: credentialsMeta.clientId ?? null,
+            authMethod: credentialsMeta.authMethod,
+          }),
+        );
         res.status(status).json(error.toResponseObject());
         return;
       }
+      logger.error(
+        "[MCP OAuth] POST /revoke unexpected error (500)",
+        JSON.stringify({
+          clientId: credentialsMeta.clientId ?? null,
+          authMethod: credentialsMeta.authMethod,
+        }),
+        error,
+      );
       res
         .status(500)
         .json(new ServerError("Internal Server Error").toResponseObject());

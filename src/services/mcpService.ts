@@ -4,7 +4,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type {
-  IEntityTemplate,
+  McpDocsBaseManifest,
   McpDocsCategory,
   McpDocsManifest,
   McpDocsPrompt,
@@ -13,30 +13,33 @@ import type {
   McpJsonSchema,
 } from "../types";
 import { logger } from "@zephren/common/lib";
-import mcpIconSvg from "../assets/favicon.svg" with { type: "text" };
 import type { User } from "../db/schema";
 import {
   buildAuthorizationServerMetadata,
   buildProtectedResourceMetadata,
 } from "./oauthMetadataService";
 
-const MCP_SERVER_ICON_URI = `data:image/svg+xml;base64,${Buffer.from(
-  mcpIconSvg,
-  "utf8",
-).toString("base64")}`;
+const DEFAULT_MCP_SERVER_NAME = "mcp-server";
+const DEFAULT_MCP_SERVER_VERSION = "0.1.0";
+const DEFAULT_MCP_RESOURCE_NAME = "MCP Server";
 
-// Metadata advertised to MCP clients during initialize, including the embedded SVG server icon.
-const MCP_SERVER_INFO = {
-  name: "monudo-mcp",
-  version: "0.1.0",
-  icons: [
-    {
-      src: MCP_SERVER_ICON_URI,
-      mimeType: "image/svg+xml",
-      sizes: ["any"],
-    },
-  ],
-};
+/**
+ * Application-specific branding and server metadata for MCP and OAuth 2.1 endpoints.
+ */
+export interface McpServiceConfig {
+  /** Human-readable application name shown on OAuth consent pages (e.g. "Acme"). */
+  appName?: string;
+  /** MCP server identifier advertised during initialize (defaults to "mcp-server"). */
+  serverName?: string;
+  /** MCP server version advertised during initialize (defaults to "0.1.0"). */
+  serverVersion?: string;
+  /** Optional raw SVG markup embedded as a base64 data URI icon in MCP serverInfo. */
+  iconSvg?: string;
+  /** OAuth RFC 9728 protected resource_name and consent badge (defaults to "<appName> MCP" or "MCP Server"). */
+  resourceName?: string;
+  /** Description shown on the OAuth /authorize consent screen explaining what access is being requested. */
+  consentDescription?: string;
+}
 
 /**
  * Callback invoked per authenticated MCP request to register application-specific tools
@@ -58,12 +61,9 @@ export interface McpToolGroupDescriptor {
 }
 
 /**
- * Additional application-specific schema context exposed in the MCP docs manifest.
+ * Arbitrary application-specific schema context spread onto the MCP docs manifest.
  */
-export interface McpDocsExtras {
-  templates?: IEntityTemplate[];
-  defaultTemplatePaths?: Record<string, string>;
-}
+export type McpDocsExtras = Record<string, unknown>;
 
 export type McpDocsExtrasProvider = () =>
   | McpDocsExtras
@@ -86,7 +86,11 @@ export function createMcpTextResult(payload: unknown) {
 /**
  * Express handler for unsupported HTTP methods (GET, DELETE) on the stateless /mcp endpoint.
  */
-export function handleMcpMethodNotAllowed(_req: Request, res: Response): void {
+export function handleMcpMethodNotAllowed(req: Request, res: Response): void {
+  logger.warn(
+    "[MCP] Method not allowed on /mcp",
+    JSON.stringify({ method: req.method }),
+  );
   res.setHeader("Allow", "POST");
   res.status(405).json({
     jsonrpc: "2.0",
@@ -98,19 +102,82 @@ export function handleMcpMethodNotAllowed(_req: Request, res: Response): void {
   });
 }
 
-type CachedMcpIntrospection = Omit<McpDocsManifest, "transport" | "oauth">;
+type CachedMcpIntrospection = Omit<McpDocsBaseManifest, "transport" | "oauth"> &
+  Record<string, unknown>;
 
 /**
  * Service managing stateless Streamable HTTP MCP requests and live schema introspection in backend-core.
  * Delegates tool registration to the host backend application via setToolRegistrar() or setToolGroups().
  */
 export class McpService {
+  private serviceConfig: McpServiceConfig = {};
   private toolRegistrar?: McpToolRegistrar;
   private toolGroups: McpToolGroupDescriptor[] = [];
   private docsExtrasProvider?: McpDocsExtrasProvider;
   private cachedIntrospection?: CachedMcpIntrospection;
   private manifestIntrospectionPromise?: Promise<CachedMcpIntrospection>;
   private manifestVersion = 0;
+
+  /**
+   * Configures application-specific MCP and OAuth branding metadata.
+   * Passing undefined resets to generic defaults.
+   */
+  configure(config?: McpServiceConfig): void {
+    this.serviceConfig = config ? { ...config } : {};
+    this.invalidateManifestCache();
+  }
+
+  /**
+   * Returns a shallow copy of the current MCP/OAuth branding configuration.
+   */
+  getConfig(): Readonly<McpServiceConfig> {
+    return { ...this.serviceConfig };
+  }
+
+  /**
+   * Resolves the OAuth protected resource_name from config, falling back to "<appName> MCP" or "MCP Server".
+   */
+  getResourceName(): string {
+    if (this.serviceConfig.resourceName?.trim()) {
+      return this.serviceConfig.resourceName.trim();
+    }
+    if (this.serviceConfig.appName?.trim()) {
+      return `${this.serviceConfig.appName.trim()} MCP`;
+    }
+    return DEFAULT_MCP_RESOURCE_NAME;
+  }
+
+  /**
+   * Builds the MCP serverInfo payload advertised during initialize, optionally embedding an SVG icon.
+   */
+  private getServerInfo() {
+    const name =
+      this.serviceConfig.serverName?.trim() || DEFAULT_MCP_SERVER_NAME;
+    const version =
+      this.serviceConfig.serverVersion?.trim() || DEFAULT_MCP_SERVER_VERSION;
+    const iconSvg = this.serviceConfig.iconSvg?.trim();
+
+    if (!iconSvg) {
+      return { name, version };
+    }
+
+    const iconUri = `data:image/svg+xml;base64,${Buffer.from(
+      iconSvg,
+      "utf8",
+    ).toString("base64")}`;
+
+    return {
+      name,
+      version,
+      icons: [
+        {
+          src: iconUri,
+          mimeType: "image/svg+xml",
+          sizes: ["any"],
+        },
+      ],
+    };
+  }
 
   /**
    * Clears the cached MCP docs introspection manifest so subsequent requests re-introspect
@@ -161,7 +228,7 @@ export class McpService {
    * Instantiates an ephemeral McpServer with shared server metadata and capabilities.
    */
   private createMcpServer(): McpServer {
-    return new McpServer(MCP_SERVER_INFO, {
+    return new McpServer(this.getServerInfo(), {
       capabilities: {
         tools: {},
       },
@@ -205,7 +272,7 @@ export class McpService {
     const [clientTransport, serverTransport] =
       InMemoryTransport.createLinkedPair();
     const client = new Client(
-      { name: "monudo-docs-introspector", version: "0.1.0" },
+      { name: "mcp-docs-introspector", version: "0.1.0" },
       { capabilities: {} },
     );
 
@@ -215,7 +282,7 @@ export class McpService {
         client.connect(clientTransport),
       ]);
 
-      const serverVersion = client.getServerVersion() ?? MCP_SERVER_INFO;
+      const serverVersion = client.getServerVersion() ?? this.getServerInfo();
       const serverCapabilities = (client.getServerCapabilities() ??
         {}) as Record<string, unknown>;
 
@@ -290,6 +357,7 @@ export class McpService {
         : {};
 
       return {
+        ...extras,
         generatedAt: new Date().toISOString(),
         server: {
           name: serverVersion.name,
@@ -300,8 +368,6 @@ export class McpService {
         tools,
         resources,
         prompts,
-        templates: extras.templates ?? [],
-        defaultTemplatePaths: extras.defaultTemplatePaths ?? {},
       };
     } finally {
       await Promise.allSettled([
@@ -368,7 +434,10 @@ export class McpService {
       oauth: {
         protectedResourceMetadataUrl: `${normalizedBaseUrl}/.well-known/oauth-protected-resource/mcp`,
         authorizationServerMetadataUrl: `${normalizedBaseUrl}/.well-known/oauth-authorization-server`,
-        protectedResource: buildProtectedResourceMetadata(normalizedBaseUrl),
+        protectedResource: buildProtectedResourceMetadata(
+          normalizedBaseUrl,
+          this.getResourceName(),
+        ),
         authorizationServer:
           buildAuthorizationServerMetadata(normalizedBaseUrl),
       },
@@ -401,6 +470,27 @@ export class McpService {
       req.headers.accept = "application/json, text/event-stream";
     }
 
+    // Extract non-sensitive JSON-RPC method/tool metadata for production diagnostics
+    const rpcBody =
+      req.body && typeof req.body === "object"
+        ? (req.body as { method?: unknown; params?: { name?: unknown } })
+        : undefined;
+    const rpcMethod =
+      typeof rpcBody?.method === "string" ? rpcBody.method : "unknown";
+    const rpcToolName =
+      rpcMethod === "tools/call" && typeof rpcBody?.params?.name === "string"
+        ? rpcBody.params.name
+        : undefined;
+
+    logger.info(
+      "[MCP] Handling request",
+      JSON.stringify({
+        userId: req.user.id,
+        method: rpcMethod,
+        ...(rpcToolName ? { toolName: rpcToolName } : {}),
+      }),
+    );
+
     const server = this.createMcpServer();
 
     const transport = new StreamableHTTPServerTransport({
@@ -421,7 +511,15 @@ export class McpService {
       await server.connect(transport);
       await transport.handleRequest(req, res, req.body);
     } catch (error) {
-      logger.error("Error handling MCP request:", error);
+      logger.error(
+        "[MCP] Error handling MCP request",
+        JSON.stringify({
+          userId: req.user.id,
+          method: rpcMethod,
+          ...(rpcToolName ? { toolName: rpcToolName } : {}),
+        }),
+        error,
+      );
       void transport.close();
       void server.close();
 
