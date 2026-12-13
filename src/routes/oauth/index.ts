@@ -107,7 +107,7 @@ export function createOAuthRouter(): Router {
   // Allow any origin to discover metadata and exchange/revoke OAuth tokens
   router.use(["/.well-known", "/token", "/revoke"], cors());
 
-  // Apply baseline rate limiting and strict consent-page CSP across /authorize GET/POST requests
+  // Apply baseline rate limiting, same-origin referrer policy, and strict consent-page CSP across /authorize GET/POST requests
   router.use("/authorize", (_req, res, next) => {
     // Allow only inline CSS for the server-rendered consent form while blocking scripts and framing.
     // Omit form-action so browsers allow the post-approval 302 redirect to the client's redirect_uri.
@@ -115,6 +115,9 @@ export function createOAuthRouter(): Router {
       "Content-Security-Policy",
       "default-src 'none'; style-src 'unsafe-inline'; script-src 'none'; img-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
     );
+    // Override Helmet's default no-referrer policy so same-origin consent form POSTs send the real Origin header
+    // while cross-origin redirects to the client's redirect_uri still omit Referer.
+    res.setHeader("Referrer-Policy", "same-origin");
     next();
   });
   router.use("/authorize", oauthAuthorizeRateLimiter);

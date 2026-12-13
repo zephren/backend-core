@@ -358,9 +358,13 @@ export function isSameOriginAuthorizePost(req: Request): boolean {
       ? req.headers.origin.trim()
       : undefined;
   if (originHeader !== undefined) {
-    return (
-      originHeader !== "null" && matchesSelf(originHeader.replace(/\/+$/, ""))
-    );
+    if (originHeader === "null") {
+      // Browsers may scrub Origin to "null" on same-origin form POSTs (e.g. under privacy settings or
+      // Referrer-Policy: no-referrer), while still sending browser-enforced Sec-Fetch-Site: same-origin.
+      // Cross-site requests and sandboxed iframes send Sec-Fetch-Site: cross-site and remain blocked.
+      return secFetchSite === "same-origin";
+    }
+    return matchesSelf(originHeader.replace(/\/+$/, ""));
   }
 
   const refererHeader =

@@ -743,6 +743,93 @@ describe("MCP OAuth 2.1 Server & Client Management", () => {
     expect(crossOriginPost.headers.get("location")).toBeNull();
   });
 
+  it("sets Referrer-Policy: same-origin on /authorize and allows Origin: null only when Sec-Fetch-Site is same-origin", async () => {
+    const account = await createAccount();
+
+    const createClientRes = await fetch(`${baseUrl}/api/auth/oauth-clients`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: account.cookie,
+      },
+      body: JSON.stringify({
+        name: "Null Origin Test Client",
+        redirectUris: ["https://client.example/callback"],
+      }),
+    });
+    const {
+      client: { clientId },
+    } = (await createClientRes.json()) as { client: { clientId: string } };
+
+    const { challenge } = createPkcePair();
+    const redirectUri = "https://client.example/callback";
+    const authUrl =
+      `${baseUrl}/authorize?response_type=code&client_id=${encodeURIComponent(clientId)}` +
+      `&redirect_uri=${encodeURIComponent(redirectUri)}&code_challenge=${encodeURIComponent(challenge)}&code_challenge_method=S256`;
+
+    const getRes = await fetch(authUrl, {
+      headers: { Cookie: account.cookie },
+    });
+    expect(getRes.status).toBe(200);
+    expect(getRes.headers.get("referrer-policy")).toBe("same-origin");
+    const csrfCookie = extractOAuthCsrfCookie(getRes);
+    const csrfToken = extractCsrfToken(await getRes.text());
+
+    const formBody = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      response_type: "code",
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+      csrf_token: csrfToken,
+      action: "approve",
+    });
+
+    // Origin: null without Sec-Fetch-Site: same-origin remains blocked
+    const nullOriginNoSecFetch = await fetch(`${baseUrl}/authorize`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Cookie: `${account.cookie}; ${csrfCookie}`,
+        Origin: "null",
+      },
+      redirect: "manual",
+      body: formBody,
+    });
+    expect(nullOriginNoSecFetch.status).toBe(403);
+
+    // Origin: null with Sec-Fetch-Site: cross-site remains blocked
+    const nullOriginCrossSite = await fetch(`${baseUrl}/authorize`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Cookie: `${account.cookie}; ${csrfCookie}`,
+        Origin: "null",
+        "Sec-Fetch-Site": "cross-site",
+      },
+      redirect: "manual",
+      body: formBody,
+    });
+    expect(nullOriginCrossSite.status).toBe(403);
+
+    // Origin: null with browser-enforced Sec-Fetch-Site: same-origin succeeds
+    const nullOriginSameOrigin = await fetch(`${baseUrl}/authorize`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Cookie: `${account.cookie}; ${csrfCookie}`,
+        Origin: "null",
+        "Sec-Fetch-Site": "same-origin",
+      },
+      redirect: "manual",
+      body: formBody,
+    });
+    expect(nullOriginSameOrigin.status).toBe(302);
+    const location = new URL(nullOriginSameOrigin.headers.get("location")!);
+    expect(location.origin + location.pathname).toBe(redirectUri);
+    expect(location.searchParams.get("code")).toBeTruthy();
+  });
+
   it("prevents concurrent authorization code replay and consumes codes on failed PKCE verification", async () => {
     const account = await createAccount();
 

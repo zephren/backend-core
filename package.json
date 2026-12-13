@@ -1,6 +1,6 @@
 {
   "name": "@zephren/backend-core",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "Generic reusable backend core providing Express app setup, TypeORM SQLite storage, OAuth 2.1, MCP, and SSE utilities.",
   "type": "module",
   "main": "./dist/index.js",
